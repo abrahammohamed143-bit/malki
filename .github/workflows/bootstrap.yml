@@ -15,10 +15,11 @@ jobs:
 
       - name: Unpack project files
         run: |
-          archive=$(ls -1 site*.tar.gz | head -1)
-          echo "unpacking $archive"
-          tar -xzf "$archive"
-          rm -f "$archive"
+          ls -1 site*.gz | sort | while IFS= read -r archive; do
+            echo "unpacking $archive"
+            tar -xzf "$archive"
+            rm -f "$archive"
+          done
           git config user.name "abrahammohamed143-bit"
           git config user.email "abrahammohamed143@gmail.com"
           git add -A
