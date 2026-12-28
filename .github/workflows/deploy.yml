@@ -1,4 +1,4 @@
-# ينشر الموقع من ملف الحزمة site*.gz على GitHub Pages
+# ينشر الموقع على GitHub Pages من حزمة الملفات site*.gz
 name: Deploy Malki to GitHub Pages
 
 on:
