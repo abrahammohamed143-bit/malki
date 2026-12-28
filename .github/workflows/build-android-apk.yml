@@ -40,6 +40,7 @@ jobs:
 
       - name: Sync web app assets into Android
         run: |
+          mkdir -p android/app/src/main/assets
           cp app.js index.html styles.css manifest.webmanifest sw.js icon.svg android/app/src/main/assets/
           sed -i "s/__ANDROID_BUILD_NUMBER__/${GITHUB_RUN_NUMBER}/" android/app/src/main/assets/app.js
           grep -q "ANDROID_BUILD_NUMBER = \"${GITHUB_RUN_NUMBER}\"" android/app/src/main/assets/app.js \
