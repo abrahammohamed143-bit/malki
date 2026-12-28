@@ -1,0 +1,36 @@
+name: Bootstrap project files
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack project files
+        run: |
+          archive=$(ls -1 site*.tar.gz | head -1)
+          echo "unpacking $archive"
+          tar -xzf "$archive"
+          rm -f "$archive"
+          git config user.name "abrahammohamed143-bit"
+          git config user.email "abrahammohamed143@gmail.com"
+          git add -A
+          git commit -m "الملكي: تحديث الملفات" || echo "nothing to commit"
+          git push origin HEAD:main
+
+      - name: Start the deploy and APK builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main || true
+          sleep 3
+          gh workflow run build-android-apk.yml --repo "$GITHUB_REPOSITORY" --ref main || true
+          sleep 3
+          gh workflow run refresh-news.yml --repo "$GITHUB_REPOSITORY" --ref main || true
