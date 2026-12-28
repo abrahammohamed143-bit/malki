@@ -1,0 +1,63 @@
+name: Build and publish Malki APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: malki-apk
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android build packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Sync web app assets into Android
+        run: |
+          cp app.js index.html styles.css manifest.webmanifest sw.js icon.svg android/app/src/main/assets/
+          sed -i "s/__ANDROID_BUILD_NUMBER__/${GITHUB_RUN_NUMBER}/" android/app/src/main/assets/app.js
+          grep -q "ANDROID_BUILD_NUMBER = \"${GITHUB_RUN_NUMBER}\"" android/app/src/main/assets/app.js \
+            || { echo "build number stamp failed"; exit 1; }
+
+      - name: Build APK
+        working-directory: android
+        run: gradle --no-daemon :app:assembleDebug
+
+      - name: Prepare APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk ./malki.apk
+
+      - name: Publish downloadable APK release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "apk-build-${GITHUB_RUN_NUMBER}" ./malki.apk \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "الملكي APK - ${GITHUB_RUN_NUMBER}" \
+            --notes "نسخة أندرويد قابلة للتثبيت من آخر تحديث لبرنامج الملكي." \
+            --latest
