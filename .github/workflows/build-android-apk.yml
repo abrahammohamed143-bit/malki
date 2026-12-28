@@ -38,6 +38,13 @@ jobs:
       - name: Install Android build packages
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
+      - name: Unpack the site package
+        run: |
+          archive=$(ls -1 site*.gz | sort | tail -1)
+          echo "building from $archive"
+          tar -xzf "$archive"
+          ls -la | head -20
+
       - name: Sync web app assets into Android
         run: |
           mkdir -p android/app/src/main/assets
