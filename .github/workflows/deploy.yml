@@ -29,9 +29,16 @@ jobs:
       - name: Build the site from the package
         run: |
           mkdir -p dist
-          archive=$(ls -1 site*.gz | sort | tail -1)
-          echo "publishing $archive"
-          tar -xzf "$archive" -C dist
+          if ls -1 site*.b64 >/dev/null 2>&1; then
+            archive=$(ls -1 site*.b64 | sort | tail -1)
+            echo "decoding $archive"
+            base64 -d "$archive" > /tmp/site.tar.gz
+          else
+            archive=$(ls -1 site*.gz | sort | tail -1)
+            echo "publishing $archive"
+            cp "$archive" /tmp/site.tar.gz
+          fi
+          tar -xzf /tmp/site.tar.gz -C dist
           ls dist | head -20
 
       - name: Fetch fresh football data
