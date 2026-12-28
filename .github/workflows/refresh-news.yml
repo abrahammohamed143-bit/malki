@@ -1,0 +1,30 @@
+name: Refresh Arabic football headlines
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: malki-news
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Collect headlines
+        run: python3 scripts/fetch_news.py
+
+      - name: Commit if changed
+        run: |
+          git config user.name "abrahammohamed143-bit"
+          git config user.email "abrahammohamed143@gmail.com"
+          git add data/news.json
+          git diff --cached --quiet || git commit -m "تحديث عناوين الأخبار"
+          git push
