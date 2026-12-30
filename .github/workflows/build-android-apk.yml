@@ -41,11 +41,11 @@ jobs:
       - name: Unpack the site package
         run: |
           if ls -1 site*.b64 >/dev/null 2>&1; then
-            archive=$(ls -1 site*.b64 | sort | tail -1)
+            archive=$(ls -1 site*.b64 | sort -V | tail -1)
             echo "decoding $archive"
             base64 -d "$archive" > /tmp/site.tar.gz
           else
-            archive=$(ls -1 site*.gz | sort | tail -1)
+            archive=$(ls -1 site*.gz | sort -V | tail -1)
             echo "building from $archive"
             cp "$archive" /tmp/site.tar.gz
           fi
@@ -64,15 +64,38 @@ jobs:
         working-directory: android
         run: gradle --no-daemon :app:assembleDebug
 
-      - name: Prepare APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk ./malki.apk
+      # التوقيع بمفتاح التطبيق الثابت (سِر في الريبو). كل نسخة بتتوقّع بنفس المفتاح،
+      # فالتحديث بيركب فوق القديم والبيانات بتفضل. لو البصمة اتغيرت، البناء بيفشل.
+      - name: Sign APK with the app fixed key
+        env:
+          KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.SIGNING_KEYSTORE_PASSWORD }}
+        run: |
+          set -e
+          [ -n "$KEYSTORE_B64" ] || { echo "secret SIGNING_KEYSTORE_B64 is missing"; exit 1; }
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null | sort -V | tail -1)
+          echo "build-tools: $BT"
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+          cp android/app/build/outputs/apk/debug/app-debug.apk unsigned.apk
+          "$BT/zipalign" -f -p 4 unsigned.apk aligned.apk
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.p12" --ks-type PKCS12 \
+            --ks-pass pass:"$KEYSTORE_PASSWORD" --ks-key-alias malki \
+            --key-pass pass:"$KEYSTORE_PASSWORD" \
+            --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
+            --out malki.apk aligned.apk
+          DIGEST=$("$BT/apksigner" verify --print-certs malki.apk | grep -i "SHA-256 digest" | head -1 | sed 's/.*digest: *//' | tr -d ':' | tr 'A-F' 'a-f')
+          echo "signing certificate sha256: $DIGEST"
+          [ "$DIGEST" = "df9c366aa93c47101e909bed2874b3b75312c2f2966ec4185d1c277ba10ef7b7" ] || { echo "unexpected signing key: التوقيع اتغير عن مفتاح التطبيق الثابت"; exit 1; }
 
       - name: Publish downloadable APK release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "apk-build-${GITHUB_RUN_NUMBER}" ./malki.apk \
+          set -e
+          TAG="apk-build-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" ./malki.apk \
             --repo "${GITHUB_REPOSITORY}" \
             --title "الملكي APK - ${GITHUB_RUN_NUMBER}" \
-            --notes "نسخة أندرويد قابلة للتثبيت من آخر تحديث لبرنامج الملكي." \
-            --latest
+            --notes "نسخة أندرويد قابلة للتثبيت من آخر تحديث لبرنامج الملكي. موقّعة بمفتاح التطبيق الثابت — بتركب فوق النسخة اللي قبلها." \
+            --latest \
+          || gh release upload "$TAG" ./malki.apk --clobber --repo "${GITHUB_REPOSITORY}"
